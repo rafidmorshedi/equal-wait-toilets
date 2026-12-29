@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Equal-wait toilet planner</title>
+<meta name="claude:search" content="A calculator that sizes women's and men's public toilets so both wait about the same time. Enter headcount or arrival rates, time per use and a target wait, or a fixed floor area, and it gives cubicles, urinals, basins and floor space, draws a scaled plan, checks National Construction Code minimums, and tests the answer with a queue simulation. Also known as a potty parity, restroom fixture or washroom queueing calculator.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1a1a19);--ink:light-dark(#111110,#f3f3ef);--soft:light-dark(#575752,#b4b4ac);--slab:light-dark(#e6e6e1,#272725);--line:light-dark(#bdbdb5,#4c4c47);--field:light-dark(#fff,#1a1a19);--w:light-dark(#d9480f,#e8622c);--m:light-dark(#1f63c9,#4f8be8);--wt:light-dark(#fbe3d8,#4a2a1c);--mt:light-dark(#dbe7fa,#1f3150);--sun:#ffe600}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
+.band{padding:clamp(28px,4vw,56px) max(4vw,16px)}.band>*{max-width:1240px;margin-inline:auto}.slab{background:var(--slab)}
+h1,h2,h3{font-weight:600;line-height:1.1;margin:0}h1{font-size:clamp(32px,4.4vw,46px)}h2{font-size:clamp(26px,3vw,34px)}h3{font-size:18px}
+p{margin:.6em 0;max-width:68ch}.soft{color:var(--soft)}small,.small{font-size:14px}a{color:inherit}
+button,select,input,textarea{font:inherit;color:inherit}
+button{min-height:44px;padding:8px 16px;border:1.5px solid var(--ink);background:transparent;border-radius:3px;cursor:pointer}
+button[aria-pressed=true],button.main{background:var(--ink);color:var(--bg)}
+:focus-visible{outline:3px solid var(--m);outline-offset:2px}
+input[type=number],select,textarea{width:100%;min-height:44px;padding:8px 10px;border:1.5px solid var(--line);background:var(--field);border-radius:3px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:9px 12px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}th{font-weight:600;font-size:14px}
+.sw{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:6px;background:var(--w)}.sw.m{background:var(--m)}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:9em}.stack td::before{content:attr(data-l);float:inline-start;width:8.5em;margin-inline-start:-9em;color:var(--soft)}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<header class="band" style="padding-bottom:20px">
+<h1>Equal-wait toilet planner</h1>
+<p>Set who is coming and how long they take. The planner works out the cubicles, urinals and basins that give women and men the same wait, draws the rooms and tests them with a simulated crowd.</p>
+<div class="row" id="presets" role="group" aria-label="Start from a site type"></div>
+<p class="small soft" id="presetNote">These are starting points. How many people go at once is an assumption in every preset, so replace it with counts from your site.</p>
+</header>
+
+<style>
+.tool{display:grid;grid-template-columns:minmax(290px,370px) minmax(0,1fr);gap:clamp(20px,3vw,44px);align-items:start}
+fieldset{border:0;padding:0;margin:0 0 22px}legend{font-weight:600;font-size:18px;padding:0;margin-bottom:8px}
+.f{display:grid;grid-template-columns:minmax(0,1fr) 118px;gap:4px 12px;align-items:center;margin-bottom:8px}.f label{line-height:1.25}.f small{grid-column:1/-1;color:var(--soft);margin-top:-4px}
+.u{position:relative}.u span{position:absolute;right:9px;top:12px;font-size:14px;color:var(--soft);pointer-events:none}.u input{padding-right:46px}
+details{border-top:1.5px solid var(--ink);padding:6px 0}summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}summary::after{content:"+";margin-left:auto;font-size:22px;font-weight:400}details[open] summary::after{content:"–"}
+.answer{background:var(--sun);color:#111110;padding:clamp(16px,2.4vw,28px);border-radius:3px}
+.answer h2{max-width:24ch}.answer p{margin-bottom:0}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:18px}
+.two h3{display:flex;align-items:center}.big{font-size:clamp(40px,6vw,68px);font-weight:600;line-height:1}.two ul{list-style:none;padding:0;margin:6px 0 0}.two li{display:flex;align-items:baseline;gap:8px;line-height:1.15;margin-bottom:4px}.two li b{font-size:clamp(30px,4.4vw,48px);font-weight:600;min-width:1.15em}
+.answer .sw{background:#d9480f}.answer .sw.m{background:#1f63c9}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px 24px;margin:20px 0}.facts div{border-top:1.5px solid var(--ink);padding-top:6px}.facts b{display:block;font-size:24px;font-weight:600;line-height:1.2}.facts span{font-size:14px;color:var(--soft)}
+#plan svg,#live svg{display:block;width:100%;height:auto}
+#bar{display:none}
+@media(max-width:860px){.tool{grid-template-columns:minmax(0,1fr)}.out{order:-1}#bar{display:flex;position:sticky;bottom:0;z-index:5;background:var(--ink);color:var(--bg);padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));justify-content:space-between;gap:12px;font-size:14px;font-weight:600}}
+</style>
+<main>
+<section class="band" style="padding-top:8px"><div class="tool">
+<form id="form" onsubmit="return false">
+<fieldset><legend>What do you want to solve?</legend><div class="row" id="modes" role="group" aria-label="What to solve"></div></fieldset>
+<div id="fields"></div>
+<button type="button" id="reset">Reset to defaults</button>
+</form>
+<div class="out">
+<div class="answer" aria-live="polite"><h2 id="head">Working it out…</h2><div class="two" id="counts"></div><p id="why"></p></div>
+<div class="facts" id="facts"></div>
+<h3 id="planT">Plan to scale</h3>
+<div id="plan"></div>
+<p class="small soft">Concept plan for area planning. The first cubicle in each room is marked A for the ambulant cubicle. The accessible toilet is a 2.3 × 2.7 m allowance and is not counted in the queue maths. Doors, ducts, baby change and Changing Places rooms need detailed design.</p>
+</div></div></section>
+</main>
+
+<style>
+.cmp{display:grid;gap:22px;margin-top:22px}.cmp>div{display:grid;grid-template-columns:minmax(190px,300px) minmax(0,1fr);gap:6px 24px;border-top:1.5px solid var(--ink);padding-top:12px}
+.b{display:grid;grid-template-columns:4.2em minmax(0,1fr);gap:8px;align-items:center;font-size:14px;margin-bottom:4px}.b i{display:flex;align-items:center;gap:8px;font-style:normal;white-space:nowrap}.b i::before{content:"";height:18px;width:var(--v);min-width:2px;background:var(--c);border-radius:0 4px 4px 0;flex:none}
+@media(max-width:600px){.cmp>div{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band slab"><h2>Other ways to use the space</h2>
+<p id="cmpNote">Average wait for a cubicle or urinal under each option, with the same crowd.</p>
+<div class="cmp" id="cmp"></div>
+</section>
+
+<style>
+#live{margin-top:14px}.play{margin:14px 0}.play input[type=range]{flex:1 1 180px;min-height:44px;accent-color:var(--ink)}
+.sim{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:clamp(20px,3vw,44px);align-items:start}@media(max-width:860px){.sim{grid-template-columns:minmax(0,1fr)}}
+.chk{display:flex;gap:10px;align-items:center;min-height:44px}.chk input{width:22px;height:22px;accent-color:var(--ink)}
+#chart{position:relative}#chart svg{display:block;width:100%;height:220px}#tip{position:absolute;top:0;background:var(--ink);color:var(--bg);padding:6px 10px;border-radius:3px;font-size:14px;pointer-events:none;display:none;white-space:nowrap}
+#val td:not(:first-child){white-space:nowrap}</style>
+<section class="band"><h2>Test it with a simulated crowd</h2>
+<p>Every person arrives at a random moment, takes a random time, queues, uses a fixture and washes. The simulation shares only the inputs with the calculation, so it is an independent check.</p>
+<div class="sim"><div>
+<h3 id="clock">One simulated rush</h3>
+<div id="live"></div>
+<div class="row play"><button type="button" class="main" id="go">Play</button><input type="range" id="scrub" min="0" max="1000" value="450" aria-label="Time in the simulated rush"><button type="button" id="again">New crowd</button></div>
+<p class="small soft">Filled fixtures are in use. Dots are people queuing.</p>
+</div><div>
+<h3>People queuing in this rush</h3>
+<p class="small" style="margin:4px 0"><span class="sw"></span>Women &nbsp; <span class="sw m"></span>Men</p>
+<div id="chart"><svg role="img" aria-label="Queue length over time for women and men"></svg><div id="tip"></div></div>
+<p class="small soft" style="margin:0 0 4px">Minutes since the start</p><label class="chk"><input type="checkbox" id="spill"> Let men use a free cubicle when all urinals are busy</label>
+<h3 id="verdict" style="margin-top:12px"></h3>
+<div class="scroll"><table><thead><tr><th>Queue</th><th>Average wait: calc</th><th>Sim</th><th>9 in 10 within: calc</th><th>Sim</th></tr></thead><tbody id="val"></tbody></table></div>
+<p class="small soft" id="valNote"></p>
+</div></div></section>
+
+<section class="band slab"><h2>Solve many sites at once</h2>
+<p>One site per line: name, people, % women, % of men who go in the peak, peak length in minutes. Everything else comes from the settings above. The five sites below are examples.</p>
+<textarea id="sites" rows="6" aria-label="Sites, one per line" spellcheck="false">Town hall, 300, 55, 30, 15
+Playhouse, 900, 60, 30, 20
+Arena bank A, 2500, 40, 25, 15
+Community cinema, 180, 50, 25, 10
+Convention level 2, 1200, 45, 20, 15</textarea>
+<div class="row" style="margin:12px auto"><button type="button" class="main" id="batch">Solve all sites</button><button type="button" id="copy">Copy as CSV</button><span id="copied" class="small" role="status"></span></div>
+<div class="scroll"><table class="stack" id="bt"><thead><tr><th>Site</th><th>Women's cubicles</th><th>Men's urinals</th><th>Men's cubicles</th><th>Basins W / M</th><th>Average wait W / M</th><th>Ratio W : M</th><th>Area W / M</th></tr></thead><tbody></tbody></table></div>
+</section>
+
+<style>.ev{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:26px 40px;margin-top:22px}.ev div{border-top:1.5px solid var(--ink);padding-top:10px}.ev p{margin:.4em 0}.ev b{font-size:26px;font-weight:600;line-height:1.15;display:block}</style>
+<section class="band"><h2>What the research says</h2>
+<div class="ev">
+<div><b>6 min 19 s against 11 s</b><p>Average waits for women and men in a simulated 15-minute rush, with 10 women's toilets and 12 men's in equal areas. Moving the wall to give 13 and 8 brought the waits close together. <a href="http://peopleqm.blogspot.com/2017/07/no-more-queueing-at-ladies-room.html">Van Hautegem and Rogiest, Ghent University, 2017</a></p></div>
+<div><b>80–97 s against 32–47 s</b><p>Women's time in a cubicle against men's at a urinal across older observational studies. Men's cubicle visits ran 221–289 s. This is where the default times come from. <a href="https://www.sciencedirect.com/science/article/abs/pii/S2352710218301098">Reviewed in Gwynne and others, 2019</a></p></div>
+<div><b>166 s against 136 s</b><p>Total time inside women's and men's facilities, without queuing, for 502 people watched at a North American airport. A 1988 survey at four sites found a wider gap: 153–181 s against 84–113 s. <a href="https://www.sciencedirect.com/science/article/abs/pii/S2352710218301098">Gwynne</a>, <a href="https://vtechworks.lib.vt.edu/items/0ab3b38f-6b97-48f9-b772-3926f8950f9e">Rawls</a></p></div>
+<div><b>1.3 times as often</b><p>How much more often women visit, according to the Australian Building Codes Board, which also uses 1.6 times as long per visit. It found women could queue up to 14 minutes in theatres that met the code. <a href="https://www.abcb.gov.au/pcd/pcd-2025-adequate-toilets-women">ABCB, 2024</a></p></div>
+<div><b>1 : 1.25 became 1 : 1.8</b><p>The average men's to women's provision for single-auditorium theatres and cinemas, before and after the change proposed for NCC 2025. Victoria adopted that edition on 1 May 2026. <a href="https://ncc.abcb.gov.au/ncc-2025/ncc-2025-key-changes/ncc-2025-sanitary-facilities">NCC 2025</a></p></div>
+<div><b>Sharing cuts waits most</b><p>All-gender cubicles always shortened women's waits in published simulations. Men's waits fell or rose slightly, depending on the crowd and on urinals. <a href="https://doi.org/10.1017/bpp.2020.23">Bovens and Marcoci, 2020</a></p></div>
+</div>
+</section>
+
+<section class="band slab"><h2>How it works and where it can mislead</h2>
+<div class="ev">
+<div><h3>The calculation</h3><p>Cubicles, urinals and basins are separate queues with random arrivals, known as M/M/c. A rush is solved minute by minute from an empty room, so it still works when people arrive faster than fixtures can serve them. All-day flow uses the Erlang C formula, adjusted for how much visit times vary.</p></div>
+<div><h3>The solver</h3><p>It finds the fewest fixtures that meet your target in every queue, then adds to the slower side until average waits are within your equality limit. For a rush it runs a simulation and adds a fixture where the target is still missed. With a fixed area, it searches every split and keeps the one whose slowest queue (women's cubicles, urinals or men's cubicles) has the shortest average wait.</p></div>
+<div><h3>Tested against a published result</h3><p>A separate simulation of Ghent's 10 and 12 toilets gave 10–11 s for men, against 11 s published. Women came out between 5 min 25 s and 7 min 21 s, depending on when the rush starts, which their article doesn't say. They published 6 min 19 s. With 13 and 8 toilets, which they describe as roughly equal, my version still had men waiting about a minute longer.</p></div>
+<div><h3>Code minimums</h3><p>Figures come from Table F4D4 of the National Construction Code. Part of the NCC 2025 theatre row was read from the consultation draft, and the sports men's basin and urinal steps need checking too. Confirm all of them against the adopted text. The code's F4V1 method accepts queue modelling as a way to show compliance.</p></div>
+<div><h3>Weakest inputs</h3><p>The share of people who go at once and the share of men who need a cubicle drive the answer, and I found no solid published figures for either. Count both on site if you can.</p></div>
+<div><h3>Not modelled</h3><p>People who give up, groups, parents with children, cleaning closures, and time at the mirror. Basin waits are slightly overstated, because people leave cubicles more evenly than the maths assumes.</p></div>
+</div></section>
+<footer class="band"><p class="small">A side project for exploring toilet queues with queueing theory. It is not design, code compliance or professional advice, and it comes with no warranty. <a href="https://github.com/rafidmorshedi/equal-wait-toilets">Source code and background</a>, MIT License.</p></footer>
+<div id="bar" aria-hidden="true"></div>
+
+<script>/* ---------- Queueing engine ----------
+   Every fixture type is its own first-come, first-served queue with c identical servers.
+   Times are in seconds, rates per second. */
+const Q = (() => {
+  const memo = new Map();
+
+  // Mean and tail of the M/M/c wait given p[n] = chance an arrival finds n people present.
+  function fromStates(p, hi, c, mu) {
+    let mean = 0;
+    for (let n = c; n <= hi; n++) mean += p[n] * (n - c + 1) / (c * mu);
+    const tail = T => { // P(wait > T): fewer than n-c+1 departures in T
+      const a = c * mu * T; let logt = -a, cum = 0, s = 0;
+      for (let n = c; n <= hi; n++) {
+        const j = n - c; if (j > 0) logt += Math.log(a) - Math.log(j);
+        cum += a === 0 ? (j === 0 ? 1 : 0) : Math.exp(logt);
+        s += p[n] * Math.min(1, cum);
+      }
+      return s;
+    };
+    return { mean, tail };
+  }
+  function quantile(tail, q) {
+    if (tail(0) <= 1 - q) return 0;
+    let lo = 0, hi = 30;
+    while (tail(hi) > 1 - q && hi < 1e6) hi *= 2;
+    for (let i = 0; i < 26; i++) { const m = (lo + hi) / 2; tail(m) > 1 - q ? lo = m : hi = m; }
+    return hi;
+  }
+
+  // Surge: doors open to an empty room, Poisson arrivals at rate lam for W seconds.
+  // Exact transient M/M/c by uniformisation.
+  function surge(lam, mu, c, W) {
+    const L = lam + c * mu, a = L * W, up = lam / L, steps = Math.ceil(a + 6 * Math.sqrt(a) + 12);
+    const w = new Float64Array(steps + 1); // P(Poisson(a) > k)
+    let lp = -a, cum = 0;
+    for (let k = 0; k <= steps; k++) { if (k) lp += Math.log(a / k); cum += Math.exp(lp); w[k] = Math.max(0, 1 - cum); }
+    let p = new Float64Array(steps + 3), nx = new Float64Array(steps + 3);
+    const avg = new Float64Array(steps + 3);
+    p[0] = 1; let lo = 0, hi = 0, top = 0;
+    for (let k = 0; k <= steps; k++) {
+      const f = w[k] / a; if (f < 1e-14) break;
+      for (let n = lo; n <= hi; n++) avg[n] += f * p[n];
+      if (hi > top) top = hi;
+      const l2 = Math.max(0, lo - 1), h2 = hi + 1;
+      for (let n = l2; n <= h2; n++) {
+        const dn = Math.min(n, c) * mu / L;
+        nx[n] = (n > lo && n - 1 <= hi ? p[n - 1] * up : 0)
+          + (n + 1 <= hi && n + 1 >= lo ? p[n + 1] * Math.min(n + 1, c) * mu / L : 0)
+          + (n >= lo && n <= hi ? p[n] * (1 - up - dn) : 0);
+      }
+      for (let n = lo; n <= hi; n++) p[n] = 0;
+      [p, nx] = [nx, p]; lo = l2; hi = h2;
+      while (hi > lo && p[hi] < 1e-13) { p[hi] = 0; hi--; }
+      while (lo < hi && p[lo] < 1e-13) { p[lo] = 0; lo++; }
+    }
+    return fromStates(avg, top, c, mu);
+  }
+
+  // Steady state: Erlang C.
+  function steady(lam, mu, c) {
+    const A = lam / mu; if (A >= c * 0.9999) return null;
+    let B = 1; for (let k = 1; k <= c; k++) B = A * B / (k + A * B);
+    const C = B / (1 - (A / c) * (1 - B)), r = c * mu - lam;
+    return { mean: C / r, tail: T => C * Math.exp(-r * T) };
+  }
+
+  /* Wait for one queue. cv = coefficient of variation of service time.
+     Steady flow: scaled by (1+cv^2)/2 (Allen-Cunneen). Surge: no scaling, because in a short
+     rush that starts empty, regular service times do not shorten the queue the way they do
+     in steady flow (checked against simulation: scaling under-predicts by about a third). */
+  function wait(lam, s, c, W, cv, pattern) {
+    if (lam <= 0) return { mean: 0, p90: 0, p95: 0, rho: 0, any: 0 };
+    if (c <= 0) return { mean: Infinity, p90: Infinity, p95: Infinity, rho: Infinity, any: 1 };
+    const key = [lam.toFixed(7), s.toFixed(3), c, W, cv.toFixed(3), pattern].join();
+    if (memo.has(key)) return memo.get(key);
+    const mu = 1 / s, rho = lam * s / c, k = (1 + cv * cv) / 2;
+    let r;
+    if (pattern === 'steady') {
+      const e = steady(lam, mu, c);
+      r = e ? { mean: e.mean * k, p90: quantile(e.tail, .9) * k, p95: quantile(e.tail, .95) * k, rho, any: e.tail(0) }
+        : { mean: Infinity, p90: Infinity, p95: Infinity, rho, any: 1 };
+    } else {
+      const e = surge(lam, mu, c, W);
+      r = { mean: e.mean, p90: quantile(e.tail, .9), p95: quantile(e.tail, .95), rho, any: e.tail(0) };
+    }
+    if (memo.size > 6000) memo.clear();
+    memo.set(key, r); return r;
+  }
+
+  // Fewest servers whose 90th-percentile wait is within T.
+  function minServers(lam, s, T, W, cv, pattern) {
+    if (lam <= 0) return 0;
+    const ok = c => wait(lam, s, c, W, cv, pattern).p90 <= T;
+    let lo = 0, hi = Math.max(1, Math.ceil(lam * s));
+    while (!ok(hi)) { lo = hi; hi = Math.ceil(hi * 1.3) + 1; if (hi > 2000) return hi; }
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; ok(m) ? hi = m : lo = m; }
+    return hi;
+  }
+
+  /* ---------- Demand ---------- */
+  function demand(i) {
+    const W = i.window * 60, f = i.people * i.female / 100, m = i.people - f;
+    let usersM = m * i.use / 100, usersF = Math.min(f * i.use / 100 * i.freq, f * 3);
+    if (i.rate) { usersF = i.rW * i.window; usersM = i.rM * i.window; }
+    const lw = usersF / W, lm = usersM / W, x = i.change;
+    const sc = i.mcub / 100;
+    return { W, f, m, usersF, usersM, cv: i.cv,
+      w: { lam: lw, s: i.sW + x }, u: { lam: lm * (1 - sc), s: i.sU + x }, c: { lam: lm * sc, s: i.sC + x },
+      lw, lm };
+  }
+  const cap = (q, n) => q.lam <= 0 ? 0 : Math.min(q.lam, n / q.s);
+  function basins(i, flow, W) { return flow <= 0 ? 0 : Math.max(1, minServers(flow * i.wash / 100, i.sB, i.basinT, W, i.cv, i.pattern)); }
+
+  /* ---------- Room geometry (metres) ---------- */
+  const D = { basinD: .55, urD: .45, entry: 1.3, accW: 2.3, accL: 2.7 };
+  const geo = new Map();
+  function room(nC, nU, nB, i) {
+    const key = [nC, nU, nB, i.cubW, i.cubD, i.urW, i.basW, i.aisle, i.maxL].join();
+    if (geo.has(key)) return geo.get(key);
+    const it = [...Array(nC).fill('c'), ...Array(nU).fill('u'), ...Array(nB).fill('b')];
+    const wd = { c: i.cubW, u: i.urW, b: i.basW }, dp = { c: i.cubD, u: D.urD, b: D.basinD };
+    const run = nC * wd.c + nU * wd.u + nB * wd.b;
+    let best = null;
+    const pack = (k, L) => {
+      const walls = [[]]; let x = 0;
+      for (const t of it) {
+        if (x + wd[t] > L + 1e-6) { walls.push([]); x = 0; if (walls.length > 2 * k) return null; }
+        walls[walls.length - 1].push({ t, x, w: wd[t], d: dp[t] }); x += wd[t];
+      }
+      while (walls.length < 2 * k) walls.push([]);
+      return walls;
+    };
+    for (let k = 1; k <= 12; k++) {
+      let L = Math.max(run / (2 * k), wd.c, 1.2), walls;
+      while (!(walls = pack(k, L)) && L <= i.maxL + .05) L += .05;
+      if (!walls || L > i.maxL + .05) continue;
+      const bays = []; let dep = 0;
+      for (let b = 0; b < k; b++) {
+        const a = walls[2 * b], z = walls[2 * b + 1], da = Math.max(0, ...a.map(o => o.d)), dz = Math.max(0, ...z.map(o => o.d));
+        bays.push({ a, z, da, dz, depth: da + dz + i.aisle }); dep += da + dz + i.aisle;
+      }
+      const area = (L + D.entry) * dep;
+      if (!best || area < best.area - .3) best = { L: L + D.entry, dep, area, bays, k };
+    }
+    if (!best) best = { L: 0, dep: 0, area: run * 2.6, bays: [], k: 0 };
+    if (geo.size > 20000) geo.clear();
+    geo.set(key, best); return best;
+  }
+
+  /* ---------- Assess a set of counts ---------- */
+  function assess(i, n) {
+    const d = demand(i), w = q => c => wait(q.lam, q.s, c, d.W, d.cv, i.pattern);
+    const ww = w(d.w)(n.w), wu = w(d.u)(n.u), wc = w(d.c)(n.c), sc = i.mcub / 100;
+    const mix = (a, b, p) => (p >= 1 ? 0 : a * (1 - p)) + (p <= 0 ? 0 : b * p);
+    const flowW = cap(d.w, n.w), flowM = cap(d.u, n.u) + cap(d.c, n.c);
+    const bw = wait(flowW * i.wash / 100, i.sB, n.bw, d.W, d.cv, i.pattern), bm = wait(flowM * i.wash / 100, i.sB, n.bm, d.W, d.cv, i.pattern);
+    const rw = room(n.w, 0, n.bw, i), rm = room(n.c, n.u, n.bm, i);
+    const mean = { w: ww.mean, m: mix(wu.mean, wc.mean, sc) };
+    return { n, d, ww, wu, wc, bw, bm, rw, rm, mean, gap: mean.w - mean.m,
+      area: rw.area + rm.area, total: rw.area + rm.area + i.acc * D.accW * D.accL,
+      ratio: n.w / Math.max(1, n.u + n.c) };
+  }
+  function withBasins(i, n, d, min) {
+    n.bw = basins(i, cap(d.w, n.w), d.W); n.bm = basins(i, cap(d.u, n.u) + cap(d.c, n.c), d.W);
+    if (min) { n.bw = Math.max(n.bw, min.bw); n.bm = Math.max(n.bm, min.bm); }
+    return n;
+  }
+
+  /* ---------- Solver 1: smallest rooms that hit the target, then level the averages ---------- */
+  function solveTarget(i, code) {
+    const d = demand(i), ms = q => minServers(q.lam, q.s, i.target, d.W, d.cv, i.pattern);
+    const n = { w: ms(d.w), u: ms(d.u), c: ms(d.c) };
+    if (d.lm > 0) n.c = Math.max(1, n.c);
+    const floor = code && i.floor ? code : null;
+    if (floor) for (const k of ['w', 'u', 'c']) n[k] = Math.max(n[k], floor[k]);
+    const mean = () => assess(i, { ...n, bw: 1, bm: 1 });
+    for (let k = 0; k < 40; k++) {
+      const a = mean(); if (!isFinite(a.gap) || Math.abs(a.gap) <= i.tol || !d.lw || !d.lm) break;
+      if (a.gap > 0) n.w++;
+      else if (a.wu.mean * (1 - i.mcub / 100) * i.urW >= a.wc.mean * i.mcub / 100 * i.urW * .5) n.u++; else n.c++;
+    }
+    // Final check by simulation: add a fixture wherever the simulated 90th percentile still misses.
+    let added = 0;
+    if (i.pattern !== 'steady') for (let k = 0; k < 4; k++) {
+      const s = many(i, { ...n, bw: 999, bm: 999 }, runsFor(i, 50000), 5000, false); let hit = false;
+      for (const p of ['w', 'u', 'c']) if (s[p].p90 > i.target * 1.1 + 2) { n[p]++; added++; hit = true; }
+      if (!hit) break;
+    }
+    const out = assess(i, withBasins(i, n, d, floor)); out.added = added; return out;
+  }
+  const runsFor = (i, visits) => { const d = demand(i); return Math.max(20, Math.min(400, Math.round(visits / Math.max(20, d.usersF + d.usersM)))); };
+  function stats(a) { a.sort((x, y) => x - y); return { mean: a.reduce((x, y) => x + y, 0) / (a.length || 1), p90: a.length ? a[Math.min(a.length - 1, Math.floor(a.length * .9))] : 0, n: a.length }; }
+  function many(i, n, runs, seed, spill) {
+    const o = { w: [], u: [], c: [], bw: [], bm: [] };
+    for (let r = 0; r < runs; r++) { const s = simulate(i, n, seed + r * 7919, spill); for (const k in o) for (const x of s.W[k]) o[k].push(x); }
+    const m = o.u.concat(o.c), out = { runs, m: stats(m) }; for (const k in o) out[k] = stats(o[k]); return out;
+  }
+
+  /* ---------- Solver 2: split a fixed floor area so the longest average queue is as short as possible ---------- */
+  function solveArea(i, area, how) {
+    const d = demand(i), men = [], women = [];
+    const uMax = Math.ceil(d.u.lam * d.u.s * 2.2 + 6), cMax = Math.ceil(d.c.lam * d.c.s * 2.5 + 5), wMax = Math.ceil(d.w.lam * d.w.s * 2 + 8);
+    for (let u = d.u.lam > 0 ? 1 : 0; u <= uMax; u++) for (let c = d.lm > 0 ? 1 : 0; c <= cMax; c++) {
+      const n = { w: 1, u, c, bw: 1, bm: 0 }; n.bm = basins(i, cap(d.u, u) + cap(d.c, c), d.W);
+      const ar = room(c, u, n.bm, i).area; if (ar > area) break;
+      const sc = i.mcub / 100, a = wait(d.u.lam, d.u.s, u, d.W, d.cv, i.pattern).mean, b = wait(d.c.lam, d.c.s, c, d.W, d.cv, i.pattern).mean;
+      men.push({ n, ar, v: Math.max(sc < 1 ? a : 0, sc > 0 ? b : 0) }); // longest of the two queues
+    }
+    for (let w = 1; w <= wMax; w++) {
+      const bw = basins(i, cap(d.w, w), d.W), ar = room(w, 0, bw, i).area; if (ar > area) break;
+      women.push({ w, bw, ar, v: wait(d.w.lam, d.w.s, w, d.W, d.cv, i.pattern).mean });
+    }
+    let best = null, bs = null;
+    const lex = (a, b) => { for (let k = 0; k < a.length; k++) { if (a[k] < b[k] - 1e-9) return true; if (a[k] > b[k] + 1e-9) return false; } return false; };
+    if (how === 'half') { // each sex gets half the floor and does its best with it
+      const pick = L => L.filter(o => o.ar <= area / 2 + .01).sort((a, b) => a.v - b.v || a.ar - b.ar)[0];
+      const a = pick(women), b = pick(men); if (a && b) best = { ...b.n, w: a.w, bw: a.bw };
+    } else for (const a of women) for (const b of men) {
+      if (a.ar + b.ar > area + .01) continue;
+      const hi = Math.min(1e7, Math.max(a.v, b.v)), lo = Math.min(1e7, Math.min(a.v, b.v)), s = [Math.round(hi), Math.round(lo), a.ar + b.ar];
+      if (!bs || lex(s, bs)) { bs = s; best = { ...b.n, w: a.w, bw: a.bw }; }
+    }
+    return best ? assess(i, best) : null;
+  }
+
+  /* ---------- All-gender: one shared bank of cubicles, urinals kept separately ---------- */
+  function pooled(i, area) {
+    const d = demand(i), lam = d.w.lam + d.c.lam; if (lam <= 0) return null;
+    const s = (d.w.lam * d.w.s + d.c.lam * d.c.s) / lam;
+    const m2 = (d.w.lam * d.w.s ** 2 + d.c.lam * d.c.s ** 2) / lam * (1 + d.cv ** 2), cv = Math.sqrt(Math.max(0, m2 / s ** 2 - 1));
+    const sc = i.mcub / 100, wash = i.wash / 100; let best = null;
+    for (let u = d.u.lam > 0 ? 1 : 0; u <= Math.ceil(d.u.lam * d.u.s * 2 + 5); u++) {
+      let c = 0, fit = null;
+      while (c < 600) {
+        c++; const flow = Math.min(lam, c / s) + cap(d.u, u), b = Math.max(1, minServers(flow * wash, i.sB, i.basinT, d.W, d.cv, i.pattern));
+        const r = room(c, u, b, i); if (r.area > area + .01) break; fit = { c, u, b, r };
+        if (c > lam * s * 2 + 10) break;
+      }
+      if (!fit) break;
+      const a = wait(lam, s, fit.c, d.W, cv, i.pattern), b = wait(d.u.lam, d.u.s, u, d.W, d.cv, i.pattern);
+      const mean = { w: a.mean, m: (sc < 1 ? b.mean * (1 - sc) : 0) + (sc > 0 ? a.mean * sc : 0) }, v = Math.max(a.mean, b.mean);
+      if (!best || v < best.v - .5) best = { ...fit, mean, v, area: fit.r.area };
+    }
+    return best;
+  }
+
+  /* ---------- Australian code minimums (NCC Volume One, Table F4D4) ---------- */
+  const T = (n, bands, last, step) => { for (const [to, k] of bands) if (n <= to) return k; const [to, k] = bands[bands.length - 1]; return k + Math.ceil((n - to) / step); };
+  const CODE = {
+    theatre25: { name: 'Single-auditorium theatre or cinema (NCC 2025)', w: n => T(n, [[50, 0], [75, 4], [110, 5], [170, 6], [230, 7], [250, 9]], 0, 60), c: n => T(n, [[50, 0], [250, 1], [500, 2]], 0, 500), u: n => T(n, [[50, 0], [100, 1]], 0, 100), bw: n => T(n, [[50, 0], [150, 1]], 0, 150), bm: n => T(n, [[50, 0], [150, 1]], 0, 150) },
+    theatre22: { name: 'Single-auditorium theatre or cinema (NCC 2022)', w: n => T(n, [[50, 0], [110, 3], [170, 4], [230, 5], [250, 6]], 0, 80) },
+    sport: { name: 'Sports venue or other theatre, patrons', w: n => T(n, [[10, 1], [50, 2]], 0, 60), c: n => T(n, [[250, 1], [500, 2]], 0, 500), u: n => T(n, [[100, 1]], 0, 100), bw: n => T(n, [[80, 1], [250, 2], [430, 3]], 0, 200), bm: n => T(n, [[150, 1]], 0, 150) },
+    bar: { name: 'Restaurant, café, bar or public hall', w: n => T(n, [[25, 1], [50, 2], [100, 3], [150, 4], [200, 5], [250, 6]], 0, 100), c: n => T(n, [[100, 1], [300, 2]], 0, 200), u: n => T(n, [[50, 1], [100, 2], [150, 3], [200, 4], [250, 5]], 0, 100), bw: n => T(n, [[50, 1], [150, 2]], 0, 200), bm: n => T(n, [[50, 1], [200, 2]], 0, 200) },
+    shop: { name: 'Shops and shopping centres', w: n => T(n, [[300, 1], [600, 2]], 0, 1200), c: n => T(n, [[1200, 1]], 0, 1200), u: n => T(n, [[600, 1]], 0, 1200), bw: n => T(n, [[600, 1], [1200, 2]], 0, 1200), bm: n => T(n, [[600, 1]], 0, 1200) },
+    office: { name: 'Office staff', w: n => T(n, [[15, 1]], 0, 15), c: n => T(n, [[20, 1]], 0, 20), u: n => T(n, [[10, 0], [25, 1], [50, 2]], 0, 50), bw: n => T(n, [[30, 1]], 0, 30), bm: n => T(n, [[30, 1]], 0, 30) }
+  };
+  CODE.theatre22 = { ...CODE.theatre25, ...CODE.theatre22 };
+  function code(i) {
+    const t = CODE[i.code]; if (!t) return null;
+    const f = Math.ceil(i.people * i.female / 100 - 1e-9), m = Math.ceil(i.people - i.people * i.female / 100 - 1e-9);
+    return { w: f ? t.w(f) : 0, c: m ? t.c(m) : 0, u: m ? t.u(m) : 0, bw: f ? t.bw(f) : 0, bm: m ? t.bm(m) : 0, name: t.name };
+  }
+
+  /* ---------- Discrete-event simulation ---------- */
+  function rng(seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  function simulate(i, n, seed, spill, trace) {
+    const d = demand(i), R = rng(seed), steadyRun = i.pattern === 'steady';
+    const warm = steadyRun ? Math.max(3600, 2 * d.W) : 0, end = steadyRun ? warm + Math.max(4 * 3600, 4 * d.W) : d.W;
+    const sg = Math.sqrt(Math.log(1 + d.cv * d.cv));
+    const norm = () => Math.sqrt(-2 * Math.log(1 - R())) * Math.cos(2 * Math.PI * R());
+    const ln = m => d.cv <= 0 ? m : m * Math.exp(sg * norm() - sg * sg / 2); // lognormal, mean m
+    const ev = []; // binary heap of [time, order, fn-type, payload]
+    let ord = 0;
+    const push = (t, k, p) => { ev.push([t, ord++, k, p]); let c = ev.length - 1; while (c) { const q = (c - 1) >> 1; if (ev[q][0] < ev[c][0] || (ev[q][0] === ev[c][0] && ev[q][1] < ev[c][1])) break; [ev[q], ev[c]] = [ev[c], ev[q]]; c = q; } };
+    const pop = () => { const r = ev[0], l = ev.pop(); if (ev.length) { ev[0] = l; let c = 0; for (;;) { let s = c; for (const k of [2 * c + 1, 2 * c + 2]) if (k < ev.length && (ev[k][0] < ev[s][0] || (ev[k][0] === ev[s][0] && ev[k][1] < ev[s][1]))) s = k; if (s === c) break; [ev[s], ev[c]] = [ev[c], ev[s]]; c = s; } } return r; };
+    const pool = (k, c) => ({ k, free: [...Array(c).keys()].reverse(), q: [] });
+    const P = { w: pool('w', n.w), u: pool('u', n.u), c: pool('c', n.c), bw: pool('bw', n.bw), bm: pool('bm', n.bm) };
+    const W = { w: [], u: [], c: [], bw: [], bm: [] }, log = trace ? [] : null;
+    const next = (rate, k) => { if (rate > 0) push(now - Math.log(1 - R()) / rate, k); };
+    let now = 0;
+    const start = (p, who, slot) => {
+      who.wait = now - who.at; if (who.at >= warm && who.at <= end) W[who.kind].push(who.wait);
+      if (log) log.push([now, 'in', p.k, slot, p.q.length]);
+      push(now + ln(who.s), 'done', { p, who, slot });
+    };
+    const join = (p, who) => {
+      who.at = now;
+      if (spill && who.kind === 'u' && !p.free.length && P.c.free.length) p = P.c;
+      if (p.free.length) start(p, who, p.free.pop()); else { p.q.push(who); if (log) log.push([now, 'q', p.k, -1, p.q.length]); }
+    };
+    next(d.lw, 'aw'); next(d.lm, 'am');
+    while (ev.length) {
+      const [t, , k, x] = pop(); now = t;
+      if (k === 'aw' || k === 'am') {
+        if (t > end) continue;
+        next(k === 'aw' ? d.lw : d.lm, k);
+        if (k === 'aw') join(P.w, { kind: 'w', s: d.w.s, sex: 'w' });
+        else { const cub = R() < i.mcub / 100; join(cub ? P.c : P.u, { kind: cub ? 'c' : 'u', s: cub ? d.c.s : d.u.s, sex: 'm' }); }
+      } else {
+        const { p, who, slot } = x;
+        if (log) log.push([now, 'out', p.k, slot, p.q.length]);
+        if (p.q.length) start(p, p.q.shift(), slot);
+        else if (spill && p.k === 'c' && P.u.q.length) start(p, P.u.q.shift(), slot);
+        else p.free.push(slot);
+        if (p.k[0] !== 'b' && R() < i.wash / 100) join(P['b' + who.sex], { kind: 'b' + who.sex, s: i.sB, sex: who.sex });
+      }
+    }
+    return { W, log, end, last: now };
+  }
+  return { wait, minServers, demand, room, assess, solveTarget, solveArea, pooled, code, CODE, simulate, many, runsFor, withBasins, D };
+})();
+</script>
+<script>
+{
+const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const DEF={mode:'target',by:'head',pattern:'surge',people:600,female:50,use:30,freq:1.3,rW:8,rM:6,window:15,mcub:10,target:60,tol:10,area:60,nw:10,nu:6,nc:4,nbw:4,nbm:3,sW:90,sU:45,sC:240,sB:20,wash:80,change:5,cv:.6,basinT:20,floor:true,code:'theatre25',cubW:.95,cubD:1.6,urW:.7,basW:.75,aisle:1.5,maxL:12,acc:1};
+const PRE={'Theatre interval':{people:600,female:50,use:30,window:15,pattern:'surge',mcub:10,code:'theatre25'},'Cinema':{people:250,female:50,use:25,window:10,pattern:'surge',mcub:10,code:'theatre25'},'Stadium half-time':{people:2500,female:40,use:25,window:15,pattern:'surge',mcub:8,code:'sport'},'Bar or restaurant':{people:250,female:50,use:35,window:60,pattern:'steady',mcub:15,code:'bar'},'Shopping centre':{people:1500,female:55,use:12,window:60,pattern:'steady',mcub:20,code:'shop'},'Office floor':{people:150,female:50,use:20,window:60,pattern:'steady',mcub:25,code:'office'},'Train station':{people:800,female:50,use:8,window:10,pattern:'surge',mcub:15,code:'none'}};
+let S={...DEF},A=null,preset='Theatre interval';
+try{const s=JSON.parse(localStorage.getItem('eqwait')||'null');if(s){S={...DEF,...s.S};preset=s.preset}}catch(e){}
+// key, label, unit, min, max, step, help
+const G=[
+['Who is coming',[['by','sel','Describe demand by',{head:'Headcount',rate:'Arrival rate'}],['people','People in the building','',1,20000,1],['female','Share who are women','%',0,100,1],['use','Share of men who go in the peak','%',0,100,1],['freq','Women go this many times as often','×',.5,3,.1],['rW','Women arriving','/min',0,300,.1],['rM','Men arriving','/min',0,300,.1],['window','Length of the peak','min',2,240,1],['pattern','sel','Arrival pattern',{surge:'Rush, from empty',steady:'Steady all day'}],['mcub','Men who need a cubicle','%',0,100,1]]],
+['Service level',[['target','9 in 10 people wait less than','s',5,1200,5],['tol','Largest gap between average waits','s',2,300,1],['area','Floor area for both rooms','m²',12,2000,1],['nw',"Women's cubicles",'',1,300,1],['nu',"Men's urinals",'',0,300,1],['nc',"Men's cubicles",'',0,300,1],['nbw',"Women's basins",'',1,150,1],['nbm',"Men's basins",'',1,150,1],['code','sel','Code table to check',{...Object.fromEntries(Object.entries(Q.CODE).map(([k,v])=>[k,v.name])),none:'No code check'}],['floor','chk','Never go below the code minimum']]],
+['Time per visit',[['sW',"Women's cubicle",'s',10,900,5],['sU','Urinal','s',10,600,5],['sC',"Men's cubicle",'s',20,1200,5],['sB','Basin','s',3,200,1],['wash','People who wash','%',0,100,5],['change','Gap between users','s',0,60,1],['cv','Variation in visit time','',0,1.5,.1],['basinT','Basin wait target','s',5,300,5]],1],
+['Room dimensions',[['cubW','Cubicle width','m',.8,1.5,.05],['cubD','Cubicle depth','m',1.2,2.4,.05],['urW','Urinal spacing','m',.5,1.2,.05],['basW','Basin spacing','m',.5,1.2,.05],['aisle','Aisle width','m',1,3,.1],['maxL','Longest wall of fixtures','m',3,40,1],['acc','Accessible toilets','',0,10,1]],1]];
+const MODES={target:'Meet a target wait',area:'Split a fixed area',test:'Test my own layout'};
+const shown=k=>S.by==='rate'?!['use','freq'].includes(k):!['rW','rM'].includes(k);
+const vis=k=>shown(k)&&({target:S.mode==='target',tol:S.mode==='target',floor:S.mode==='target',area:S.mode==='area',nw:S.mode==='test',nu:S.mode==='test',nc:S.mode==='test',nbw:S.mode==='test',nbm:S.mode==='test',basinT:S.mode!=='test'}[k]??true);
+const field=f=>{const [k,l]=f;if(l==='sel')return `<div class="f" data-k="${k}" style="grid-template-columns:minmax(0,1fr) minmax(0,1.25fr)"><label for="i-${k}">${f[2]}</label><select id="i-${k}">${Object.entries(f[3]).map(([v,t])=>`<option value="${v}">${esc(t)}</option>`).join('')}</select></div>`;
+if(l==='chk')return `<label class="chk" data-k="${k}"><input type="checkbox" id="i-${k}"> ${f[2]}</label>`;
+return `<div class="f" data-k="${k}"><label for="i-${k}">${l}</label><div class="u"><input type="number" inputmode="decimal" id="i-${k}" min="${f[3]}" max="${f[4]}" step="any"><span>${f[2]}</span></div></div>`};
+$('#fields').innerHTML=G.map(([t,fs,d])=>d?`<details><summary>${t}</summary>${fs.map(field).join('')}</details>`:`<fieldset><legend>${t}</legend>${fs.map(field).join('')}</fieldset>`).join('');
+$('#presets').innerHTML=Object.keys(PRE).map(p=>`<button type="button" data-p="${p}">${p}</button>`).join('');
+$('#modes').innerHTML=Object.entries(MODES).map(([k,v])=>`<button type="button" data-m="${k}">${v}</button>`).join('');
+const LIM={};G.forEach(g=>g[1].forEach(f=>{if(typeof f[3]==='number')LIM[f[0]]=[f[3],f[4]]}));
+const INT=['people','nw','nu','nc','nbw','nbm','acc'];
+function sync(skip){for(const k in DEF){const e=$('#i-'+k);if(!e||e===skip)continue;e.type==='checkbox'?e.checked=S[k]:e.value=S[k]}
+document.querySelectorAll('[data-k]').forEach(e=>e.hidden=!vis(e.dataset.k));document.querySelectorAll('[data-k][hidden]').forEach(e=>e.style.display='none');document.querySelectorAll('[data-k]:not([hidden])').forEach(e=>e.style.display='');
+document.querySelectorAll('[data-p]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.p===preset));document.querySelectorAll('[data-m]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===S.mode))}
+const inp=()=>({...S,rate:S.by==='rate'});
+const tm=s=>!isFinite(s)?'never clears':s<1?(s<.5?'0 s':'1 s'):s<90?Math.round(s)+' s':Math.floor(Math.round(s)/60)+' min '+String(Math.round(s)%60).padStart(2,'0')+' s';
+const m2=x=>x.toFixed(x<100?1:0)+' m²',pl=(n,w)=>n+' '+w+(n===1?'':'s');
+
+/* ---- plan drawing: metres scaled to the width on screen ---- */
+function drawPlan(box,a,live){
+ const W=box.clientWidth||340,lob=live?3.2:1.4,acc=live?0:S.acc,gap=.3;
+ const rows=[['w',a.rw],['m',a.rm]].filter(r=>r[1].dep>0&&(r[0]==='w'?a.n.w:a.n.u+a.n.c)>0);if(!rows.length||rows.some(r=>!r[1].k)){box.innerHTML='<p>This room is too large to draw as one block. Allow longer walls under Room dimensions, or split it into several banks.</p>';return}
+ const len=Math.max(...rows.map(r=>r[1].L),acc?acc*2.7:0),tot=lob+len+.2,z=Math.min(W/tot,64),fs=13/z,H=rows.reduce((s,r)=>s+r[1].dep+gap+(live?.2:.75),0)+(acc?2.3+.95:0)+.2;
+ const T=(x,y,t,o='')=>`<text x="${x}" y="${y}" font-size="${fs}" fill="var(--ink)" ${o}>${t}</text>`;
+ let y=.1,h='';
+ for(const [sex,r] of rows){const col=`var(--${sex})`,tint=`var(--${sex}t)`,x0=lob,n={c:0,u:0,b:0},key=t=>t==='c'?(sex==='w'?'w':'c'):t==='u'?'u':'b'+sex;
+  if(!live){h+=T(x0,y+fs,`${sex==='w'?'Women':'Men'}, ${r.L.toFixed(1)} × ${r.dep.toFixed(1)} m`,'font-weight="600"');y+=.75-.15+Math.max(0,fs-.45)}
+  h+=`<rect x="${x0}" y="${y}" width="${r.L}" height="${r.dep}" fill="var(--bg)"/>`;let yy=y;
+  r.bays.forEach((b,bi)=>{for(const [wall,top] of [[b.a,1],[b.z,0]])for(const o of wall){
+    const X=x0+Q.D.entry+o.x,Y=top?yy:yy+b.depth-o.d,cx=X+o.w/2,id=n[o.t]++,dir=top?1:-1,back=top?yy:yy+b.depth,at=`data-f="${key(o.t)}${id}"`;
+    if(o.t==='c'){const fr=back+dir*o.d;h+=`<rect ${at} x="${X}" y="${Y}" width="${o.w}" height="${o.d}" fill="${tint}" stroke="var(--ink)" stroke-width=".04"/><rect x="${cx-.2}" y="${top?back+.06:back-.22}" width=".4" height=".16" rx=".04" fill="var(--bg)" stroke="${col}" stroke-width=".035"/><ellipse cx="${cx}" cy="${back+dir*.47}" rx=".18" ry=".25" fill="var(--bg)" stroke="${col}" stroke-width=".035"/><path d="M${X+.14} ${fr}h.62" stroke="${tint}" stroke-width=".06"/><path d="M${X+.14} ${fr}v${-dir*.62}A.62 .62 0 0 ${top?1:0} ${X+.76} ${fr}" fill="none" stroke="var(--soft)" stroke-width=".02"/>`;if(id===0&&!live)h+=T(X+o.w-.05,back+dir*(o.d-.12)+(top?0:fs*.7),'A','text-anchor="end" font-weight="700"')}
+    else if(o.t==='u')h+=`<path ${at} d="M${cx-.18} ${back}v${dir*.2}a.18 .2 0 0 ${top?0:1} .36 0v${-dir*.2}z" fill="${tint}" stroke="${col}" stroke-width=".045"/>`;
+    else h+=`<rect x="${X}" y="${top?yy:yy+b.depth-.5}" width="${o.w}" height=".5" fill="var(--slab)"/><ellipse ${at} cx="${cx}" cy="${back+dir*.26}" rx=".22" ry=".16" fill="var(--bg)" stroke="${col}" stroke-width=".045"/>`}
+   if(bi)h+=`<path d="M${x0+Q.D.entry} ${yy}H${x0+r.L}" stroke="var(--ink)" stroke-width=".1"/>`;yy+=b.depth});
+  const b0=r.bays[0],dy=y+b0.da+S.aisle/2-.5;
+  h+=`<rect x="${x0}" y="${y}" width="${r.L}" height="${r.dep}" fill="none" stroke="var(--ink)" stroke-width=".12"/><path d="M${x0} ${dy}v1" stroke="var(--bg)" stroke-width=".16"/>`;
+  if(live)h+=`<g data-q="${sex}" transform="translate(${lob-.3} ${y+2.3*fs+.25})"></g>`+T(.05,y+fs,sex==='w'?'Women':'Men','font-weight="600"')+T(.05,y+2.3*fs,'',`data-n="${sex}"`);
+  else h+=`<path d="M.2 ${dy+.5}h${lob-.45}m-.22 -.18l.22 .18l-.22 .18" fill="none" stroke="${col}" stroke-width=".07"/>`;
+  y+=r.dep+gap}
+ if(acc){h+=T(lob,y+fs,acc>1?'Accessible toilets':'Accessible toilet','font-weight="600"');y+=.6+Math.max(0,fs-.45);for(let k=0;k<acc;k++){const x=lob+k*2.7;h+=`<rect x="${x}" y="${y}" width="2.7" height="2.3" fill="var(--slab)" stroke="var(--ink)" stroke-width=".12"/><rect x="${x+1.75}" y="${y+.08}" width=".45" height=".18" rx=".04" fill="var(--bg)" stroke="var(--ink)" stroke-width=".035"/><ellipse cx="${x+1.97}" cy="${y+.52}" rx=".2" ry=".28" fill="var(--bg)" stroke="var(--ink)" stroke-width=".035"/><circle cx="${x+1.1}" cy="${y+1.45}" r=".7" fill="none" stroke="var(--soft)" stroke-width=".025" stroke-dasharray=".1 .08"/><ellipse cx="${x+.5}" cy="${y+.25}" rx=".22" ry=".16" fill="var(--bg)" stroke="var(--ink)" stroke-width=".035"/><path d="M${x} ${y+1.2}v.9" stroke="var(--bg)" stroke-width=".16"/>`}y+=2.45}
+ if(!live){h+=`<path d="M${lob} ${y+.15}h1m-1 -.1v.2m1 -.2v.2" stroke="var(--ink)" stroke-width=".04"/>`+T(lob+1.15,y+.15+fs*.35,'1 m');y+=.4+fs*.3}
+ box.innerHTML=`<svg viewBox="0 0 ${tot} ${y}" style="max-width:${tot*z}px" role="img" aria-label="Floor plan of ${live?'the simulated rooms':'women\'s and men\'s rooms'}">${h}</svg>`;
+}
+
+/* ---- main solve ---- */
+function solve(i){const code=Q.code(i);
+ if(i.mode==='area')return Q.solveArea(i,i.area);
+ if(i.mode==='test')return Q.assess(i,{w:i.nw,u:i.nu,c:i.nc,bw:i.nbw,bm:i.nbm});
+ return Q.solveTarget(i,code)}
+function render(){
+ const i=inp();A=solve(i);
+ if(!A){$('#head').textContent='That area is too small for one usable room each';$('#counts').innerHTML='';$('#why').textContent='Increase the floor area.';$('#facts').innerHTML=$('#plan').innerHTML=$('#cmp').innerHTML=$('#live').innerHTML=$('#val').innerHTML='';$('#bar').textContent='Area too small';return}
+ const n=A.n,d=A.d,g=Math.abs(A.gap),both=d.lw>0&&d.lm>0,w=A.mean.w,m=A.mean.m;
+ const slow=A.gap>0?'women':'men',tolr=Math.max(i.tol,10);
+ $('#head').textContent=!both?'Only one group is using these toilets':!isFinite(w)&&!isFinite(m)?'Both queues keep growing':!isFinite(g)?`The ${slow==='women'?"women's":"men's"} queue never clears`:g<=tolr?(g<1?'Women and men wait the same':`Average waits are within ${Math.max(1,Math.round(g))} s of each other`):`On average, ${slow} wait ${tm(g)} longer`;
+ const li=(x,t)=>`<li><b>${x}</b>${t}${x===1?'':'s'}</li>`;
+ $('#counts').innerHTML=`<div><h3><span class="sw"></span>Women</h3><ul>${li(n.w,'cubicle')}${li(n.bw,'basin')}</ul><p>${tm(w)} average wait<br>9 in 10 within ${tm(A.ww.p90)}</p></div><div><h3><span class="sw m"></span>Men</h3><ul>${li(n.u,'urinal')}${li(n.c,'cubicle')}${li(n.bm,'basin')}</ul><p>${tm(m)} average wait<br>9 in 10 within ${tm(A.wu.p90)} at urinals, ${tm(A.wc.p90)} for cubicles</p></div>`;
+ const lw=d.w.lam*d.w.s,lm=d.u.lam*d.u.s+d.c.lam*d.c.s;
+ $('#why').textContent=`At the peak ${(d.lw*60).toFixed(1)} women and ${(d.lm*60).toFixed(1)} men arrive each minute. Their visits alone would keep ${lw.toFixed(1)} women's and ${lm.toFixed(1)} men's fixtures busy; the rest absorbs random bunching.`;
+ const c=Q.code(i),miss=c?[[c.w-n.w,"women's cubicle"],[c.u-n.u,'urinal'],[c.c-n.c,"men's cubicle"],[c.bw-n.bw,"women's basin"],[c.bm-n.bm,"men's basin"]].filter(x=>x[0]>0):[];
+ $('#facts').innerHTML=[[m2(A.area),`both rooms, ${m2(A.rw.area)} women and ${m2(A.rm.area)} men`],[m2(A.total),'with the accessible toilet allowance'],[`${A.ratio.toFixed(2)} : 1`,"women's cubicles to men's urinals and cubicles"],c?[miss.length?'Below code':'Meets code',miss.length?'Short by '+miss.map(x=>pl(x[0],x[1])).join(', '):`Minimum: ${c.w} women's cubicles, ${pl(c.u,'urinal')}, ${pl(c.c,"men's cubicle")}`]:['No code check','Pick a table under Service level']].map(([b,s])=>`<div><b>${b}</b><span>${s}</span></div>`).join('');
+ $('#bar').innerHTML=`<span>Women: ${n.w} cubicles</span><span>Men: ${n.u} urinals, ${n.c} cub.</span><span>${m2(A.area)}</span>`;
+ drawPlan($('#plan'),A,false);
+ setTimeout(()=>{compare(i);newSim()},20);
+}
+function compare(i){
+ const area=i.mode==='area'?i.area:A.area,half=Q.solveArea(i,area,'half'),po=Q.pooled(i,area),c=Q.code(i);
+ const L=[[i.mode==='test'?'Your layout':'This plan',`${A.n.w} women's cubicles, ${A.n.u} urinals and ${A.n.c} cubicles for men`,A.area,A.mean]];
+ if(half)L.push(['Half the floor each',`${half.n.w} women's cubicles, ${half.n.u} urinals and ${half.n.c} cubicles for men`,half.area,half.mean]);
+ if(po)L.push(['All-gender cubicles',`${po.c} shared cubicles and ${po.u} urinals`,po.area,po.mean]);
+ if(c&&c.w&&(c.u||c.c)){const k=Q.assess(i,{...c});L.push(['Code minimum only',`${c.w} women's cubicles, ${c.u} urinals and ${c.c} cubicles for men`,k.area,k.mean])}
+ const top=Math.max(30,...L.flatMap(l=>[l[3].w,l[3].m]).filter(isFinite)),bar=(s,v)=>`<div class="b"><span>${s==='w'?'Women':'Men'}</span><i style="--c:var(--${s});--v:${isFinite(v)?Math.max(.4,v/top*66):66}%">${tm(v)}</i></div>`;
+ $('#cmp').innerHTML=L.map(l=>`<div><div><h3>${l[0]}</h3><span class="small soft">${l[1]}, ${m2(l[2])}</span></div><div>${bar('w',l[3].w)}${bar('m',l[3].m)}</div></div>`).join('');
+}
+
+/* ---- simulation ---- */
+let sim=null,seed=11,T=.45,raf=0,last=0;
+function newSim(){
+ if(!A)return;const i=inp(),sp=$('#spill').checked,r=Q.simulate(i,A.n,seed,sp,true),t0=i.pattern==='steady'?Math.max(3600,2*A.d.W):0,t1=i.pattern==='steady'?t0+Math.max(1800,A.d.W):Math.min(r.last,A.d.W*2);
+ const q={w:0,u:0,c:0,bw:0,bm:0},pts=[];for(const e of r.log){q[e[2]]=e[4];if(e[2]==='w'||e[2]==='u'||e[2]==='c')pts.push([e[0],q.w,q.u+q.c])}
+ sim={log:r.log,t0,t1,pts};drawPlan($('#live'),A,true);chart();frame();
+ const runs=Q.runsFor(i,i.pattern==='steady'?6000:60000),s=Q.many(i,A.n,i.pattern==='steady'?Math.max(8,Math.min(40,runs)):runs,seed*104729,sp);
+ const R=[["Women's cubicles",A.ww,s.w],['Urinals',A.wu,s.u],["Men's cubicles",A.wc,s.c],["Women's basins",A.bw,s.bw],["Men's basins",A.bm,s.bm]].filter(x=>x[2].n);
+ $('#val').innerHTML=R.map(([l,c,v])=>`<tr><td>${l}</td><td>${tm(c.mean)}</td><td>${tm(v.mean)}</td><td>${tm(c.p90)}</td><td>${tm(v.p90)}</td></tr>`).join('');
+ const dw=Math.abs(A.mean.w-s.w.mean),dm=Math.abs(A.mean.m-s.m.mean),k=Math.max(s.w.n?dw:0,s.m.n?dm:0),close=k<=Math.max(8,.15*Math.max(A.mean.w,A.mean.m));
+ $('#verdict').textContent=!isFinite(k)?'The formula says this queue never settles':sp?`With sharing, women average ${tm(s.w.mean)} and men ${tm(s.m.mean)}`:close?`The two agree to within ${Math.max(1,Math.ceil(k))} s on average waits`:`The two differ by ${tm(k)} on average waits`;
+ $('#valNote').textContent=`${s.runs} simulated crowds, ${(s.w.n+s.m.n).toLocaleString('en-AU')} visits.`+(sp?' The calculation assumes men wait for a urinal, so expect the men\'s rows to differ.':' The longest waits rest on few people, so small queues vary most.')+(A.added?` The solver added ${pl(A.added,'fixture')} after its own simulation check.`:'');
+}
+function frame(){
+ if(!sim)return;const t=sim.t0+T*(sim.t1-sim.t0),busy=new Set(),q={w:0,u:0,c:0};
+ for(const e of sim.log){if(e[0]>t)break;if(e[1]==='in')busy.add(e[2]+e[3]);else if(e[1]==='out')busy.delete(e[2]+e[3]);if(e[2] in q)q[e[2]]=e[4]}
+ document.querySelectorAll('#live [data-f]').forEach(e=>{const k=e.dataset.f,on=busy.has(k),col=k[0]==='w'||k.startsWith('bw')?'w':'m';e.style.fill=on?`var(--${col})`:''});
+ for(const [s,v] of [['w',q.w],['m',q.u+q.c]]){const g=$(`#live [data-q=${s}]`);if(!g)continue;g.innerHTML=Array.from({length:Math.min(v,66)},(_,k)=>`<circle cx="${-(k%6)*.32}" cy="${.12+Math.floor(k/6)*.32}" r=".12" fill="var(--${s})"/>`).join('');$(`#live [data-n=${s}]`).textContent=v}
+ const el=t-sim.t0;$('#clock').textContent=`One simulated rush, ${Math.floor(el/60)} min ${String(Math.floor(el%60)).padStart(2,'0')} s in`;
+ const ph=$('#ph');if(ph){const x=ph.dataset.a*1+T*ph.dataset.b;ph.setAttribute('x1',x);ph.setAttribute('x2',x)}
+ $('#scrub').value=Math.round(T*1000);
+}
+function chart(){
+ const s=$('#chart svg'),W=s.clientWidth||340,H=220,l=34,r=10,t=10,b=28,P=sim.pts.filter(p=>p[0]<=sim.t1),mx=Math.max(4,...P.filter(p=>p[0]>=sim.t0).flatMap(p=>[p[1],p[2]])),st=[1,2,5,10,20,50,100,200,500].find(x=>mx/x<=4)||1000,top=Math.ceil(mx/st)*st;
+ const X=v=>l+(v-sim.t0)/(sim.t1-sim.t0)*(W-l-r),Y=v=>H-b-v/top*(H-t-b);
+ const path=k=>{let c=0,o='';for(const p of P){if(p[0]<sim.t0){c=p[k];continue}if(!o)o=`M${l} ${Y(c)}`;if(p[k]!==c){o+=`H${X(p[0]).toFixed(1)}V${Y(p[k]).toFixed(1)}`;c=p[k]}}return (o||`M${l} ${Y(0)}`)+`H${W-r}`};
+ let g='';for(let v=0;v<=top;v+=st)g+=`<path d="M${l} ${Y(v)}H${W-r}" stroke="var(--line)" stroke-width="1"/><text x="${l-6}" y="${Y(v)+4}" text-anchor="end" font-size="13" fill="var(--soft)">${v}</text>`;
+ const mins=(sim.t1-sim.t0)/60,ms=[1,2,5,10,15,30,60,120].find(x=>mins/x<=6)||240;for(let v=0;v<=mins;v+=ms)g+=`<text x="${X(sim.t0+v*60)}" y="${H-8}" text-anchor="middle" font-size="13" fill="var(--soft)">${v}${v+ms>mins?'':''}</text>`;
+ s.setAttribute('viewBox',`0 0 ${W} ${H}`);
+ s.innerHTML=g+`<line id="ph" y1="${t}" y2="${H-b}" stroke="var(--ink)" stroke-dasharray="4 3" data-a="${l}" data-b="${W-l-r}"/><path d="${path(2)}" fill="none" stroke="var(--m)" stroke-width="2"/><path d="${path(1)}" fill="none" stroke="var(--w)" stroke-width="2"/>`;
+ s.onpointermove=e=>{const bx=s.getBoundingClientRect(),x=e.clientX-bx.left,tt=sim.t0+Math.min(1,Math.max(0,(x-l)/(W-l-r)))*(sim.t1-sim.t0);let a=0,c=0;for(const p of sim.pts){if(p[0]>tt)break;a=p[1];c=p[2]}const tip=$('#tip');tip.style.display='block';tip.textContent=`${Math.floor((tt-sim.t0)/60)} min: ${a} women, ${c} men`;tip.style.left=Math.max(0,Math.min(W-tip.offsetWidth,x-tip.offsetWidth/2))+'px'};
+ s.onpointerleave=()=>$('#tip').style.display='none';
+}
+function tick(now){if(!raf)return;const dt=Math.min(100,now-last);last=now;T+=dt/30000;if(T>=1){T=1;stop()}frame();if(raf)raf=requestAnimationFrame(tick)}
+function stop(){cancelAnimationFrame(raf);raf=0;$('#go').textContent='Play'}
+$('#go').onclick=()=>{if(raf)return stop();if(T>=1)T=0;$('#go').textContent='Pause';last=performance.now();raf=requestAnimationFrame(tick)};
+$('#scrub').oninput=e=>{stop();T=e.target.value/1000;frame()};
+$('#again').onclick=()=>{seed+=1;stop();T=0;newSim();$('#go').click()};
+$('#spill').onchange=()=>newSim();
+
+/* ---- many sites ---- */
+let csv='';
+function batch(){
+ const rows=[],bad=[];$('#sites').value.split('\n').forEach((line,ln)=>{if(!line.trim())return;const p=line.split(/[,\t]/).map(x=>x.trim()),v=p.slice(1,5).map(Number);
+  if(p.length<5||v.some(x=>!isFinite(x))||v[0]<1||v[0]>20000||v[1]<0||v[1]>100||v[2]<0||v[2]>100||v[3]<2||v[3]>240){bad.push(ln+1);return}
+  const a=Q.solveTarget({...inp(),by:'head',rate:false,people:v[0],female:v[1],use:v[2],window:v[3]},Q.code({...S,people:v[0],female:v[1]}));rows.push([p[0],a])});
+ const q=s=>{s=String(s);if(/^[=+\-@]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
+ csv='Site,Womens cubicles,Mens urinals,Mens cubicles,Womens basins,Mens basins,Womens average wait s,Mens average wait s,Womens area m2,Mens area m2\n'+rows.map(([s,a])=>[q(s),a.n.w,a.n.u,a.n.c,a.n.bw,a.n.bm,a.mean.w.toFixed(1),a.mean.m.toFixed(1),a.rw.area.toFixed(1),a.rm.area.toFixed(1)].join()).join('\n');
+ const H=[...document.querySelectorAll('#bt th')].map(x=>x.textContent);
+ $('#bt tbody').innerHTML=rows.map(([s,a])=>[`<b>${esc(s)}</b>`,a.n.w,a.n.u,a.n.c,`${a.n.bw} / ${a.n.bm}`,`${tm(a.mean.w)} / ${tm(a.mean.m)}`,`${a.ratio.toFixed(2)} : 1`,`${m2(a.rw.area)} / ${m2(a.rm.area)}`]).map(r=>'<tr>'+r.map((c,k)=>`<td data-l="${H[k]}">${c}</td>`).join('')+'</tr>').join('');
+ $('#copied').textContent=bad.length?`Could not read line ${bad.join(', ')}. Use: name, people, % women, % men who go, minutes.`:'';
+}
+$('#batch').onclick=batch;
+$('#copy').onclick=()=>{batch();navigator.clipboard.writeText(csv).then(()=>$('#copied').textContent='Copied',()=>$('#copied').textContent='Copying was blocked. Select the table instead.')};
+
+/* ---- events ---- */
+let timer=0;
+const save=()=>{try{localStorage.setItem('eqwait',JSON.stringify({S,preset}))}catch(e){}};
+function changed(now,skip){sync(skip);save();clearTimeout(timer);timer=setTimeout(()=>{stop();render()},now?0:350)}
+$('#form').addEventListener('input',e=>{const k=e.target.id.slice(2);if(!(k in DEF))return;
+ if(e.target.type==='checkbox')S[k]=e.target.checked;else if(e.target.tagName==='SELECT')S[k]=e.target.value;else{const v=parseFloat(e.target.value);if(!isFinite(v)||v<LIM[k][0]||v>LIM[k][1])return;S[k]=INT.includes(k)?Math.round(v):v}
+ if(k in PRE['Cinema'])preset='';changed(0,e.target)});
+$('#form').addEventListener('change',e=>{const k=e.target.id.slice(2);if(k in LIM){const v=parseFloat(e.target.value);if(isFinite(v))S[k]=Math.min(LIM[k][1],Math.max(LIM[k][0],INT.includes(k)?Math.round(v):v));changed(0)}});
+$('#presets').onclick=e=>{const p=e.target.dataset.p;if(!p)return;preset=p;Object.assign(S,PRE[p],{by:'head'});changed(1)};
+$('#modes').onclick=e=>{const m=e.target.dataset.m;if(!m)return;
+ if(m==='test'&&A){S.nw=A.n.w;S.nu=A.n.u;S.nc=A.n.c;S.nbw=Math.max(1,A.n.bw);S.nbm=Math.max(1,A.n.bm)}if(m==='area'&&A&&S.mode!=='area')S.area=Math.max(12,Math.ceil(A.area));S.mode=m;changed(1)};
+$('#reset').onclick=()=>{S={...DEF};preset='Theatre interval';changed(1)};
+const start=d=>{if(d&&d.S){S={...DEF,...d.S};preset=d.preset;if(d.sites)$('#sites').value=d.sites}sync();render();batch();
+ let lw=innerWidth;const ro=new ResizeObserver(()=>{if(innerWidth===lw||!A)return;lw=innerWidth;drawPlan($('#plan'),A,false);if(sim){drawPlan($('#live'),A,true);chart();frame()}});ro.observe(document.body)};
+const hot=window.claude?.hot;hot?.snapshot?.(()=>({S,preset,sites:$('#sites').value}));
+hot?.ready?hot.ready(start):start(hot?.data);
+}
+</script></body></html>
